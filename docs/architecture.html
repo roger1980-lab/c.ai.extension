@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>c_ai_console 架構</title>
+<meta name="claude:search" content="c_ai_console 主控台聊天程式的系統架構圖。說明程式如何以 Windows 網域身分透過 Kerberos 與 OIDC 登入 C.ai，再經 REST API 與 DirectLine 和 ERP 智慧助理對話。內容包含元件圖、九個步驟對照程式碼位置，以及身分如何一路傳遞。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@400;600&family=Noto+Sans+TC:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0b1726);
+  --ink:light-dark(#10223a,#e6eef7);
+  --mute:light-dark(#4a5d75,#9fb2c8);
+  --sky:light-dark(#4fb3e8,#1d5f86);
+  --skyink:light-dark(#10223a,#f2f8ff);
+  --soft:light-dark(#eef7fd,#12243a);
+  --line:light-dark(#c9dbe8,#2a4260);
+  --acc:light-dark(#e0600a,#ff8a33);
+  --accsoft:light-dark(#fff1e6,#2f1d10);
+}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Outfit,"Noto Sans TC",sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(30px,4.6vw,48px);font-weight:700}
+h2{font-size:clamp(22px,3vw,30px);font-weight:700;margin-bottom:16px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--sky);color:var(--skyink);padding:40px 0 32px}
+header p{max-width:760px;font-size:17px;margin:14px 0 26px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.figs div{border-top:2px solid currentColor;padding-top:8px}
+.figs b{display:block;font:700 30px/1.1 Outfit,sans-serif}
+.figs span{font-size:14px}
+section{padding:40px 0;border-bottom:1px solid var(--line)}
+figure{margin:0}
+.scroll{overflow-x:auto}
+svg.arch{display:block;width:100%;min-width:780px;height:auto;color:var(--ink)}
+svg .box{fill:var(--bg);stroke:currentColor;stroke-width:1.5}
+svg .grp{fill:var(--soft);stroke:var(--line);stroke-width:1.5}
+svg .idbox{fill:var(--accsoft);stroke:var(--acc);stroke-width:2}
+svg text{fill:currentColor;font-family:Inter,"Noto Sans TC",sans-serif;font-size:13px}
+svg .t{font-weight:700;font-size:15px}
+svg .g{font-weight:600;font-size:13px;fill:var(--mute)}
+svg .s{font-size:12px;fill:var(--mute)}
+svg .ln{stroke:currentColor;stroke-width:1.6;fill:none}
+svg .id{stroke:var(--acc);stroke-width:2.4;fill:none}
+svg .idt{fill:var(--acc);font-weight:600}
+figcaption{color:var(--mute);font-size:14px;margin-top:12px}
+.legend{display:flex;flex-wrap:wrap;gap:18px;font-size:14px;margin-top:8px;color:var(--mute)}
+.legend i{display:inline-block;width:26px;height:0;border-top:2.5px solid var(--ink);vertical-align:middle;margin-right:6px}
+.legend i.o{border-color:var(--acc)}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1.1fr);gap:14px;align-items:start;padding:12px 14px;background:var(--soft);border-radius:8px}
+.steps li.idr{background:var(--accsoft)}
+.steps .n{font:700 22px/1 Outfit,sans-serif;color:var(--mute)}
+.steps .idr .n{color:var(--acc)}
+.steps b{display:block}
+.steps code,.chain code{font-size:13px;overflow-wrap:anywhere}
+.steps .c{font-size:14px;color:var(--mute)}
+@media(max-width:720px){.steps li{grid-template-columns:36px minmax(0,1fr)}.steps .c{grid-column:2}}
+.chain{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.chain div{flex:1 1 160px;padding:14px;border:2px solid var(--acc);border-radius:8px;background:var(--accsoft)}
+.chain b{display:block;font-family:Outfit,"Noto Sans TC",sans-serif;font-size:17px}
+.chain span{font-size:14px;color:var(--mute)}
+.chain em{align-self:center;font-style:normal;color:var(--acc);font-weight:700}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.notes div{padding:16px;border-left:3px solid var(--line)}
+.notes div.warn{border-color:var(--acc)}
+.notes b{display:block;margin-bottom:4px}
+.notes p{margin:0;font-size:15px;color:var(--mute)}
+footer{padding:24px 0 40px;color:var(--mute);font-size:13px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>c_ai_console：用 Windows 身分直接和 ERP 智慧助理對話</h1>
+    <p>主控台程式不必輸入帳密，借用 Windows 的網域登入身分，經 Kerberos 與 OIDC 取得 token，再透過 GaiAgentApi 和 DirectLine 與 Bot <b>erpkm0903</b> 問答。</p>
+    <div class="figs">
+      <div><b>0 次</b><span>需要輸入帳號密碼</span></div>
+      <div><b>3 個服務</b><span>caiiam、GaiAgentApi、DirectLine</span></div>
+      <div><b>24 小時</b><span>IAM access_token，可 refresh</span></div>
+      <div><b>30 分鐘</b><span>DirectLine token，到期自動重取</span></div>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>元件與資料流</h2>
+    <figure>
+      <div class="scroll">
+      <svg class="arch" viewBox="0 0 1000 570" role="img" aria-label="使用者電腦上的 c_ai_console 透過 Windows SSPI 向 AD 取得 Kerberos 票證，交給 caiiam 換取 token，再呼叫 GaiAgentApi 與 DirectLine 和 Bot 對話">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+          <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--acc)"/></marker>
+        </defs>
+
+        <!-- 使用者電腦 -->
+        <text class="g" x="20" y="28">使用者電腦（以網域帳號登入 Windows）</text>
+        <rect class="grp" x="20" y="40" width="280" height="505" rx="10"/>
+        <rect class="box" x="40" y="70" width="240" height="330" rx="8"/>
+        <text class="t" x="160" y="200" text-anchor="middle">c_ai_console.exe</text>
+        <text x="160" y="226" text-anchor="middle">Program.cs：聊天介面</text>
+        <text x="160" y="248" text-anchor="middle">GaiAgentClient.cs：串接</text>
+        <text class="s" x="160" y="272" text-anchor="middle">HttpClient + CookieContainer</text>
+        <text class="s" x="160" y="292" text-anchor="middle">.NET Framework 4.7.2</text>
+
+        <rect class="idbox" x="40" y="450" width="240" height="75" rx="8"/>
+        <text class="t" x="160" y="482" text-anchor="middle">Windows SSPI</text>
+        <text class="s" x="160" y="505" text-anchor="middle">目前登入者的網域身分</text>
+
+        <line class="id" x1="160" y1="400" x2="160" y2="448" marker-end="url(#ao)" marker-start="url(#ao)"/>
+        <text class="idt" x="172" y="430">UseDefaultCredentials</text>
+
+        <!-- AD -->
+        <rect class="idbox" x="335" y="482" width="230" height="58" rx="8"/>
+        <text class="t" x="450" y="507" text-anchor="middle">AD 網域控制站</text>
+        <text class="s" x="450" y="526" text-anchor="middle">Kerberos KDC</text>
+        <line class="id" x1="282" y1="505" x2="333" y2="510" marker-end="url(#ao)" marker-start="url(#ao)"/>
+        <text class="idt" x="298" y="496">③</text>
+        <line class="id" x1="567" y1="510" x2="628" y2="495" marker-end="url(#ao)" marker-start="url(#ao)"/>
+        <text class="idt" x="590" y="525">⑤</text>
+
+        <!-- 伺服器 -->
+        <text class="g" x="600" y="28">arc-gssai.arcadyan.com.tw（IIS）</text>
+        <rect class="grp" x="600" y="40" width="380" height="505" rx="10"/>
+
+        <rect class="box" x="630" y="70" width="320" height="70" rx="8"/>
+        <text class="t" x="790" y="100" text-anchor="middle">/GaiAgent</text>
+        <text class="s" x="790" y="122" text-anchor="middle">網頁版聊天 + api/config</text>
+
+        <rect class="box" x="630" y="160" width="320" height="70" rx="8"/>
+        <text class="t" x="790" y="190" text-anchor="middle">/GaiAgentApi</text>
+        <text class="s" x="790" y="212" text-anchor="middle">Bot 資訊、對話紀錄、DirectLine token</text>
+
+        <rect class="box" x="630" y="250" width="320" height="70" rx="8"/>
+        <text class="t" x="790" y="280" text-anchor="middle">/productionLDL</text>
+        <text class="s" x="790" y="302" text-anchor="middle">DirectLine（polling，未開 WebSocket）</text>
+
+        <rect class="box" x="630" y="345" width="320" height="70" rx="8"/>
+        <text class="t" x="790" y="375" text-anchor="middle">Bot erpkm0903</text>
+        <text class="s" x="790" y="397" text-anchor="middle">ERP智慧助理2.0：LLM + 知識庫 RAG</text>
+        <line class="ln" x1="790" y1="320" x2="790" y2="343" marker-end="url(#ar)" marker-start="url(#ar)"/>
+        <text x="802" y="337">⑨</text>
+
+        <rect class="idbox" x="630" y="455" width="320" height="70" rx="8"/>
+        <text class="t" x="790" y="485" text-anchor="middle">/caiiam</text>
+        <text class="s" x="790" y="507" text-anchor="middle">OIDC 授權碼 + PKCE、Windows SSO</text>
+
+        <!-- 主程式到伺服器 -->
+        <line class="ln" x1="280" y1="105" x2="628" y2="105" marker-end="url(#ar)"/>
+        <text x="300" y="96">① 讀取設定：各服務 URL、clientSecret</text>
+
+        <line class="ln" x1="280" y1="195" x2="628" y2="195" marker-end="url(#ar)"/>
+        <text x="300" y="186">⑦ 建立對話、取得 DirectLine token</text>
+        <text class="s" x="300" y="214">Authorization: Bearer access_token</text>
+
+        <line class="ln" x1="280" y1="285" x2="628" y2="285" marker-end="url(#ar)" marker-start="url(#ar)"/>
+        <text x="300" y="276">⑧ 送出訊息、每 0.5 秒輪詢回覆</text>
+        <text class="s" x="300" y="304">Bearer DirectLine token（30 分鐘）</text>
+
+        <line class="id" x1="280" y1="375" x2="628" y2="475" marker-end="url(#ao)" marker-start="url(#ao)"/>
+        <text class="idt" x="330" y="420" transform="rotate(15.9 330 420)">② Authorize　④ 送票證　⑥ 換 token</text>
+      </svg>
+      </div>
+      <figcaption>橘色是身分驗證路徑：程式只把 Windows 身分交出去，由 AD 和 caiiam 確認是誰；黑色是登入後的一般 API 呼叫。</figcaption>
+      <div class="legend"><span><i class="o"></i>身分驗證</span><span><i></i>API 呼叫</span></div>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>九個步驟對照程式碼</h2>
+    <ol class="steps" id="steps"></ol>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>「我是誰」如何一路傳下去</h2>
+    <div class="chain">
+      <div><b>Windows 登入</b><span>開機時輸入一次網域密碼</span></div><em>→</em>
+      <div><b>Kerberos 票證</b><span>SSPI 向 AD 取得，不含密碼</span></div><em>→</em>
+      <div><b>caiiam 驗證</b><span>向 AD 確認票證，簽發 JWT</span></div><em>→</em>
+      <div><b>access_token</b><span>JWT 內 <code>username</code>，程式無法竄改</span></div><em>→</em>
+      <div><b>對話身分</b><span>DirectLine <code>userId</code> 與 <code>from</code>，紀錄掛在本人名下</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>導入 ARCMIS 前要注意</h2>
+    <div class="notes">
+      <div class="warn"><b>clientSecret 公開外露</b><p><code>/GaiAgent/api/config</code> 不需登入即可讀到 OIDC clientSecret。建議請廠商處理，並為 ERP 另外註冊專用 client 與 redirect_uri。</p></div>
+      <div class="warn"><b>回覆結束靠推測</b><p>DirectLine 沒有「回答完畢」的訊號。目前規則：收到評分按鈕立即結束；沒有 typing 等 4 秒；有 typing 最多等 90 秒。</p></div>
+      <div><b>回覆是 Adaptive Card</b><p>答案多半包在卡片裡，程式取出 TextBlock 文字，Action.Submit 轉成可輸入編號的選項，「資料來源」只列檔名。</p></div>
+      <div><b>可直接搬到 WPF</b><p><code>GaiAgentClient.cs</code> 不依賴主控台，ARCMIS 只要換掉介面，呼叫 <code>LoginAsync</code>、<code>StartConversationAsync</code>、<code>AskAsync</code> 即可。</p></div>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap">依 2026-12-30 實測的流程整理；端點由前端程式反推，廠商未提供正式 API 文件。</div></footer>
+
+<script>
+{
+  const steps = [
+    ["讀取設定", "GET /GaiAgent/api/config", "LoadConfigAsync：取得 caiiam、GaiAgentApi 位址與 clientSecret", 0],
+    ["開始授權", "GET /caiiam/oidc/Authorize（PKCE S256）", "LoginAsync：產生 code_verifier，不自動轉址，被導到登入頁", 1],
+    ["取得 Kerberos 票證", "SSPI → AD 網域控制站", "HttpClientHandler.UseDefaultCredentials = true（GaiAgentClient.cs:53）", 1],
+    ["Windows SSO", "POST /caiiam/Auth/SSO/Windows → 401 Negotiate → 帶票證重送", "PostWindowsSsoAsync（GaiAgentClient.cs:139）", 1],
+    ["伺服器驗證身分", "caiiam ↔ AD", "伺服器端完成，程式不參與", 1],
+    ["換取 token", "轉址取得 code → POST /caiiam/oidc/Token", "RequestTokenAsync：存 access_token、refresh_token；讀出 username（:123）", 1],
+    ["建立對話", "POST /GaiAgentApi/Api/Bots/erpkm0903/Conversation，再 POST …/Conversation/{id}", "StartConversationAsync、ConnectDirectLineAsync：取得 DirectLine url、token、userId", 0],
+    ["問答", "POST {url}/directline/erpkm0903/conversations/{cid}/activities；GET …/activities?watermark=", "SendMessageAsync、PollAsync、AskAsync", 0],
+    ["Bot 回答", "DirectLine ↔ Bot erpkm0903（LLM + 知識庫）", "回覆為文字或 Adaptive Card，由 BotActivity.From 轉成純文字", 0],
+  ];
+  const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  document.getElementById("steps").innerHTML = steps.map(([t, api, code, id], i) =>
+    `<li class="${id ? "idr" : ""}"><span class="n">${i + 1}</span><div><b>${esc(t)}</b><code>${esc(api)}</code></div><div class="c">${esc(code)}</div></li>`
+  ).join("");
+}
+</script>
+</body>
+</html>

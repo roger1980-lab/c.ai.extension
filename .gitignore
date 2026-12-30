@@ -1,0 +1,23 @@
+# Visual Studio 快取 / 使用者設定
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# 建置輸出
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+*.pdb
+
+# NuGet
+packages/
+*.nupkg
+
+# 其他
+*.log
+Thumbs.db

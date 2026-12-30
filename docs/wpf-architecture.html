@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>c.ai_wpf 架構與流程</title>
+<meta name="claude:search" content="c.ai_wpf 這支 WPF 程式的架構圖與流程圖。說明 ERP 畫面右下角的浮動機器人按鈕與對話窗如何組成、如何以 Windows 身分登入 C.ai、送出問題後如何輪詢回覆，以及拖曳、調整大小、分頁切換的操作流程。附檔案對照表與嵌入 ARCMIS 的方式。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@400;600&family=Noto+Sans+TC:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0b1726);
+  --ink:light-dark(#10223a,#e6eef7);
+  --mute:light-dark(#4a5d75,#9fb2c8);
+  --sky:light-dark(#4fb3e8,#1d5f86);
+  --skyink:light-dark(#10223a,#f2f8ff);
+  --soft:light-dark(#eef7fd,#12243a);
+  --line:light-dark(#c9dbe8,#2a4260);
+  --acc:light-dark(#e0600a,#ff8a33);
+  --accsoft:light-dark(#fff1e6,#2f1d10);
+  --ok:light-dark(#1f7a4d,#5fd39a);
+}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Outfit,"Noto Sans TC",sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(30px,4.6vw,48px);font-weight:700}
+h2{font-size:clamp(22px,3vw,30px);font-weight:700;margin-bottom:8px}
+.lead{color:var(--mute);margin:0 0 18px;max-width:760px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--sky);color:var(--skyink);padding:40px 0 32px}
+header p{max-width:760px;font-size:17px;margin:14px 0 26px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.figs div{border-top:2px solid currentColor;padding-top:8px}
+.figs b{display:block;font:700 30px/1.1 Outfit,sans-serif}
+.figs span{font-size:14px}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:2}
+nav .wrap{display:flex;gap:18px;overflow-x:auto;white-space:nowrap;padding-top:10px;padding-bottom:10px}
+nav a{color:var(--mute);text-decoration:none;font-size:14px;flex:none}
+nav a:hover{color:var(--ink)}
+@media(max-width:900px){nav{position:static}}
+section{padding:40px 0;border-bottom:1px solid var(--line)}
+figure{margin:0}
+.scroll{overflow-x:auto}
+svg.d{display:block;width:100%;height:auto;color:var(--ink)}
+svg.arch{min-width:820px}
+svg.flow{max-width:780px;min-width:600px}
+svg.ui{min-width:820px}
+svg .box{fill:var(--bg);stroke:currentColor;stroke-width:1.5}
+svg .grp{fill:var(--soft);stroke:var(--line);stroke-width:1.5}
+svg .idbox{fill:var(--accsoft);stroke:var(--acc);stroke-width:2}
+svg .term{fill:var(--soft);stroke:currentColor;stroke-width:1.5}
+svg .dia{fill:var(--bg);stroke:var(--acc);stroke-width:2}
+svg text{fill:currentColor;font-family:Inter,"Noto Sans TC",sans-serif;font-size:13px}
+svg .t{font-weight:700;font-size:14px}
+svg .g{font-weight:600;font-size:13px;fill:var(--mute)}
+svg .s{font-size:12px;fill:var(--mute)}
+svg .ln{stroke:currentColor;stroke-width:1.6;fill:none}
+svg .id{stroke:var(--acc);stroke-width:2.2;fill:none}
+svg .idt{fill:var(--acc);font-weight:600}
+svg .yes{fill:var(--ok);font-weight:700;font-size:12px}
+svg .no{fill:var(--acc);font-weight:700;font-size:12px}
+figcaption{color:var(--mute);font-size:14px;margin-top:12px;max-width:820px}
+.chain{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.chain div{flex:1 1 150px;padding:14px;border:1.5px solid var(--line);border-radius:8px;background:var(--soft)}
+.chain div.hit{border:2px solid var(--acc);background:var(--accsoft)}
+.chain b{display:block;font-family:Outfit,"Noto Sans TC",sans-serif;font-size:16px}
+.chain span{font-size:14px;color:var(--mute)}
+.chain code{font-size:13px;overflow-wrap:anywhere}
+.chain em{align-self:center;font-style:normal;color:var(--acc);font-weight:700}
+.branch{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px}
+.branch div{padding:12px 14px;border-left:3px solid var(--ok);background:var(--soft);border-radius:0 8px 8px 0}
+.branch div.bad{border-color:var(--acc);background:var(--accsoft)}
+.branch b{display:block}
+.branch span{font-size:14px;color:var(--mute)}
+.more{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:20px}
+.more div{padding:14px;border:1.5px solid var(--line);border-radius:8px}
+.more b{display:block;margin-bottom:2px}
+.more p{margin:0;font-size:14px;color:var(--mute)}
+.more code{font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td code{font-size:13px;overflow-wrap:anywhere}
+td.key{font-weight:600}
+pre{background:var(--soft);padding:16px;border-radius:8px;overflow-x:auto;font-size:14px;margin:0}
+.copy{display:flex;justify-content:flex-end;margin-bottom:6px}
+.copy button{font:inherit;font-size:14px;padding:8px 14px;min-height:40px;border-radius:6px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.copy button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:22px}
+.notes div{padding:14px 16px;border-left:3px solid var(--line)}
+.notes div.warn{border-color:var(--acc)}
+.notes b{display:block;margin-bottom:4px}
+.notes p{margin:0;font-size:15px;color:var(--mute)}
+footer{padding:24px 0 40px;color:var(--mute);font-size:13px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute);font-size:12px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>c.ai_wpf：在 ERP 畫面右下角直接問 C.ai</h1>
+    <p>一個 UserControl 把浮動機器人按鈕與對話窗疊在 ERP 畫面上；底層沿用 console 專案的 <b>GaiAgentClient</b>，以 Windows 身分登入，經 DirectLine 和 ERP智慧助理2.0 對話。</p>
+    <div class="figs">
+      <div><b>1 行 XAML</b><span>放進任何 ERP 視窗即可使用</span></div>
+      <div><b>1 次登入</b><span>整個程式共用，開多個視窗不重登</span></div>
+      <div><b>2 個分頁</b><span>操作面（C.ai）、資料面（建置中）</span></div>
+      <div><b>0.5 秒</b><span>輪詢一次回覆，畫面不卡</span></div>
+    </div>
+  </div>
+</header>
+
+<nav><div class="wrap">
+  <a href="#arch">架構圖</a><a href="#startup">啟動與登入</a><a href="#send">送出問題流程</a><a href="#ui">按鈕與對話窗操作</a><a href="#files">檔案對照</a><a href="#embed">嵌入 ARCMIS</a>
+</div></nav>
+
+<!-- ================= 架構圖 ================= -->
+<section id="arch">
+  <div class="wrap">
+    <h2>架構圖</h2>
+    <p class="lead">上半部是 WPF 程式內的元件，下半部是 C.ai 伺服器與 AD。所有網路呼叫都集中在 GaiAgentClient。</p>
+    <figure>
+      <div class="scroll">
+      <svg class="d arch" viewBox="0 0 1000 620" role="img" aria-label="MainWindow 包含 AiAssistant，AiAssistant 透過共用的 GaiAgentClient 向 AD、caiiam、GaiAgentApi 與 DirectLine 通訊">
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+          <marker id="a1o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--acc)"/></marker>
+        </defs>
+
+        <text class="g" x="20" y="28">c.ai_wpf.exe（WPF · .NET Framework 4.8）</text>
+        <rect class="grp" x="20" y="40" width="960" height="400" rx="10"/>
+
+        <rect class="box" x="40" y="62" width="920" height="64" rx="8"/>
+        <text class="t" x="60" y="88">MainWindow.xaml</text>
+        <text x="200" y="88">仿 MR006 BOM 查詢畫面，啟動即最大化</text>
+        <text class="s" x="60" y="111">工具列人像按鈕 → Assistant.Toggle()　·　根 Grid 內放 &lt;local:AiAssistant ProgramCode="MR006"/&gt;</text>
+
+        <line class="ln" x1="500" y1="126" x2="500" y2="146" marker-end="url(#a1)"/>
+        <text class="s" x="510" y="141">包含</text>
+
+        <rect class="box" x="40" y="150" width="920" height="186" rx="8" style="stroke-dasharray:5 4"/>
+        <text class="t" x="60" y="174">AiAssistant.xaml（UserControl）</text>
+        <text class="s" x="300" y="174">覆蓋整個視窗；根 Grid 無背景，空白處滑鼠穿透到 ERP 畫面</text>
+
+        <rect class="box" x="60" y="190" width="190" height="130" rx="8"/>
+        <text class="t" x="155" y="216" text-anchor="middle">FloatButton</text>
+        <text x="155" y="242" text-anchor="middle">點一下：開關對話窗</text>
+        <text x="155" y="264" text-anchor="middle">按住拖曳：移動</text>
+        <text class="s" x="155" y="288" text-anchor="middle">對話窗跟著按鈕定位</text>
+
+        <rect class="box" x="270" y="190" width="460" height="130" rx="8"/>
+        <text class="t" x="290" y="216">ChatPanel 對話窗</text>
+        <text x="290" y="240">標題列：連線狀態、開新對話、最小化、關閉</text>
+        <text x="290" y="261">分頁：操作面（C.ai 對話）｜資料面（建置中）</text>
+        <text x="290" y="282">訊息區 ← ObservableCollection&lt;ChatMessage&gt;</text>
+        <text x="290" y="303">輸入區：Enter 送出；左、上、左上角拖曳調整大小</text>
+
+        <rect class="box" x="750" y="190" width="190" height="130" rx="8"/>
+        <text class="t" x="845" y="216" text-anchor="middle">輔助類別</text>
+        <text x="845" y="242" text-anchor="middle">ChatModels.cs</text>
+        <text x="845" y="264" text-anchor="middle">MarkdownText.cs</text>
+        <text x="845" y="286" text-anchor="middle">Converters.cs</text>
+
+        <line class="ln" x1="500" y1="336" x2="500" y2="356" marker-end="url(#a1)"/>
+        <text class="s" x="510" y="351">await（在 UI 執行緒上，不阻塞畫面）</text>
+
+        <rect class="box" x="40" y="360" width="920" height="64" rx="8"/>
+        <text class="t" x="60" y="386">GaiAgentClient.cs</text>
+        <text x="210" y="386">連結 console 專案的同一份檔案；static 共用一個實例</text>
+        <text class="s" x="60" y="409">LoginAsync → StartConversationAsync → AskAsync（SendMessageAsync + PollAsync）</text>
+
+        <!-- 下方伺服器 -->
+        <rect class="idbox" x="20" y="520" width="170" height="76" rx="8"/>
+        <text class="t" x="105" y="550" text-anchor="middle">Windows SSPI ↔ AD</text>
+        <text class="s" x="105" y="572" text-anchor="middle">Kerberos 票證</text>
+
+        <text class="g" x="205" y="490">arc-gssai.arcadyan.com.tw</text>
+        <rect class="grp" x="205" y="500" width="785" height="112" rx="10"/>
+        <rect class="idbox" x="220" y="520" width="175" height="76" rx="8"/>
+        <text class="t" x="307" y="550" text-anchor="middle">/caiiam</text>
+        <text class="s" x="307" y="572" text-anchor="middle">OIDC + Windows SSO</text>
+        <rect class="box" x="410" y="520" width="175" height="76" rx="8"/>
+        <text class="t" x="497" y="550" text-anchor="middle">/GaiAgentApi</text>
+        <text class="s" x="497" y="572" text-anchor="middle">對話、DirectLine token</text>
+        <rect class="box" x="600" y="520" width="175" height="76" rx="8"/>
+        <text class="t" x="687" y="550" text-anchor="middle">/productionLDL</text>
+        <text class="s" x="687" y="572" text-anchor="middle">DirectLine（polling）</text>
+        <rect class="box" x="795" y="520" width="180" height="76" rx="8"/>
+        <text class="t" x="885" y="550" text-anchor="middle">Bot erpkm0903</text>
+        <text class="s" x="885" y="572" text-anchor="middle">LLM + 知識庫</text>
+        <line class="ln" x1="775" y1="558" x2="793" y2="558" marker-end="url(#a1)" marker-start="url(#a1)"/>
+
+        <line class="id" x1="105" y1="424" x2="105" y2="518" marker-end="url(#a1o)" marker-start="url(#a1o)"/>
+        <text class="idt" x="115" y="470">取得票證</text>
+        <line class="id" x1="307" y1="424" x2="307" y2="518" marker-end="url(#a1o)"/>
+        <text class="idt" x="317" y="470">① 登入、換 token</text>
+        <line class="ln" x1="497" y1="424" x2="497" y2="518" marker-end="url(#a1)"/>
+        <text x="507" y="470">② 建立對話</text>
+        <line class="ln" x1="687" y1="424" x2="687" y2="518" marker-end="url(#a1)" marker-start="url(#a1)"/>
+        <text x="697" y="470">③ 送出 / 輪詢</text>
+      </svg>
+      </div>
+      <figcaption>橘色是身分驗證：Windows 身分經 AD 與 caiiam 確認後換成 token；黑色是登入後的 API 呼叫。介面層只負責顯示，網路與登入全部在 GaiAgentClient。</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= 啟動與登入 ================= -->
+<section id="startup">
+  <div class="wrap">
+    <h2>啟動與登入流程</h2>
+    <p class="lead">視窗一載入就在背景以 Windows 身分登入，使用者第一次點開對話窗時通常已經「在線」。</p>
+    <div class="chain">
+      <div><b>程式啟動</b><span>MainWindow 最大化顯示</span></div><em>→</em>
+      <div><b>AiAssistant Loaded</b><span>加入歡迎訊息與三個快捷按鈕</span></div><em>→</em>
+      <div class="hit"><b>EnsureLoginAsync</b><span>static <code>_loginTask</code>：整個程式只登入一次；狀態顯示「連線中」</span></div><em>→</em>
+      <div class="hit"><b>Windows SSO</b><span>Authorize → 送 Kerberos 票證 → 換 access_token</span></div>
+    </div>
+    <div class="branch">
+      <div><b>成功</b><span>綠點「在線（帳號）」，可以開始問</span></div>
+      <div class="bad"><b>失敗</b><span>紅點「離線」並顯示錯誤；下次送出問題時會自動重試登入</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 送出問題流程 ================= -->
+<section id="send">
+  <div class="wrap">
+    <h2>送出問題流程</h2>
+    <p class="lead">從按下「發送」到可以再次輸入。對話在第一個問題時才建立，Bot 沒有「回答完畢」訊號，結束時機靠評分按鈕或安靜時間判斷。</p>
+    <figure>
+      <div class="scroll">
+      <svg class="d flow" viewBox="0 0 780 960" role="img" aria-label="送出問題流程：檢查忙碌、加入訊息、確認登入、必要時建立對話，接著送出並每 0.5 秒輪詢，收到評分按鈕或安靜時間到即結束">
+        <defs>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+        </defs>
+
+        <!-- 開始 -->
+        <rect class="term" x="160" y="20" width="280" height="50" rx="25"/>
+        <text class="t" x="300" y="44" text-anchor="middle">使用者送出</text>
+        <text class="s" x="300" y="61" text-anchor="middle">Enter、發送、快捷按鈕或選項</text>
+        <line class="ln" x1="300" y1="70" x2="300" y2="92" marker-end="url(#a2)"/>
+
+        <!-- 忙碌 -->
+        <polygon class="dia" points="300,94 390,126 300,158 210,126"/>
+        <text x="300" y="131" text-anchor="middle">正在等回覆？</text>
+        <line class="ln" x1="390" y1="126" x2="508" y2="126" marker-end="url(#a2)"/>
+        <text class="no" x="400" y="118">是</text>
+        <rect class="box" x="510" y="104" width="220" height="44" rx="8"/>
+        <text x="620" y="131" text-anchor="middle">忽略（發送鈕已停用）</text>
+        <line class="ln" x1="300" y1="158" x2="300" y2="180" marker-end="url(#a2)"/>
+        <text class="yes" x="308" y="174">否</text>
+
+        <rect class="box" x="170" y="182" width="260" height="50" rx="8"/>
+        <text x="300" y="203" text-anchor="middle">加入自己的訊息泡泡</text>
+        <text class="s" x="300" y="221" text-anchor="middle">SetBusy(true)</text>
+        <line class="ln" x1="300" y1="232" x2="300" y2="252" marker-end="url(#a2)"/>
+
+        <rect class="box" x="170" y="254" width="260" height="50" rx="8"/>
+        <text x="300" y="275" text-anchor="middle">EnsureLoginAsync</text>
+        <text class="s" x="300" y="293" text-anchor="middle">已登入就直接通過</text>
+        <line class="ln" x1="300" y1="304" x2="300" y2="324" marker-end="url(#a2)"/>
+
+        <!-- 已建立對話 -->
+        <polygon class="dia" points="300,326 390,358 300,390 210,358"/>
+        <text x="300" y="363" text-anchor="middle">已建立對話？</text>
+        <line class="ln" x1="390" y1="358" x2="508" y2="358" marker-end="url(#a2)"/>
+        <text class="no" x="400" y="350">否</text>
+        <rect class="box" x="510" y="314" width="250" height="100" rx="8"/>
+        <text class="t" x="635" y="338" text-anchor="middle">StartConversationAsync</text>
+        <text class="s" x="635" y="358" text-anchor="middle">第一句問題當對話名稱</text>
+        <text class="s" x="635" y="376" text-anchor="middle">取得 DirectLine → 開始對話</text>
+        <text class="s" x="635" y="394" text-anchor="middle">送 conversationUpdate，吞掉問候卡</text>
+        <polyline class="ln" points="635,414 635,440 302,440" marker-end="url(#a2)"/>
+        <line class="ln" x1="300" y1="390" x2="300" y2="458" marker-end="url(#a2)"/>
+        <text class="yes" x="308" y="410">是</text>
+
+        <rect class="box" x="170" y="460" width="260" height="50" rx="8"/>
+        <text x="300" y="481" text-anchor="middle">AskAsync：送出問題</text>
+        <text class="s" x="300" y="499" text-anchor="middle">POST …/activities</text>
+        <line class="ln" x1="300" y1="510" x2="300" y2="530" marker-end="url(#a2)"/>
+
+        <rect class="box" x="170" y="532" width="260" height="50" rx="8"/>
+        <text x="300" y="553" text-anchor="middle">每 0.5 秒輪詢</text>
+        <text class="s" x="300" y="571" text-anchor="middle">GET …/activities?watermark=</text>
+        <line class="ln" x1="300" y1="582" x2="300" y2="602" marker-end="url(#a2)"/>
+
+        <!-- 收到什麼 -->
+        <polygon class="dia" points="300,604 390,636 300,668 210,636"/>
+        <text x="300" y="641" text-anchor="middle">收到什麼？</text>
+        <line class="ln" x1="390" y1="636" x2="508" y2="636" marker-end="url(#a2)"/>
+        <text class="s" x="398" y="628">typing</text>
+        <rect class="box" x="510" y="614" width="220" height="44" rx="8"/>
+        <text x="620" y="641" text-anchor="middle">顯示「正在輸入...」</text>
+        <line class="ln" x1="300" y1="668" x2="300" y2="690" marker-end="url(#a2)"/>
+        <text class="s" x="308" y="684">message</text>
+
+        <rect class="box" x="170" y="692" width="260" height="50" rx="8"/>
+        <text x="300" y="713" text-anchor="middle">加入 Bot 泡泡 + 選項按鈕</text>
+        <text class="s" x="300" y="731" text-anchor="middle">FormatAnswer：資料來源只留檔名</text>
+        <line class="ln" x1="300" y1="742" x2="300" y2="762" marker-end="url(#a2)"/>
+
+        <!-- 評分按鈕 -->
+        <polygon class="dia" points="300,764 390,796 300,828 210,796"/>
+        <text x="300" y="801" text-anchor="middle">有評分按鈕？</text>
+        <line class="ln" x1="390" y1="796" x2="508" y2="796" marker-end="url(#a2)"/>
+        <text class="no" x="400" y="788">否</text>
+        <rect class="box" x="510" y="768" width="220" height="56" rx="8"/>
+        <text x="620" y="791" text-anchor="middle">安靜時間到了？</text>
+        <text class="s" x="620" y="810" text-anchor="middle">一般 4 秒；有 typing 等 90 秒</text>
+        <polyline class="ln" points="620,824 620,880 302,880" marker-end="url(#a2)"/>
+        <text class="yes" x="630" y="850">是</text>
+
+        <!-- 回到輪詢 -->
+        <polyline class="ln" points="730,636 760,636 760,557 432,557" marker-end="url(#a2)"/>
+        <polyline class="ln" points="730,796 760,796 760,636"/>
+        <text class="no" x="738" y="785">否</text>
+        <text class="s" x="768" y="600" transform="rotate(90 768 600)">繼續輪詢</text>
+
+        <line class="ln" x1="300" y1="828" x2="300" y2="888" marker-end="url(#a2)"/>
+        <text class="yes" x="308" y="848">是</text>
+
+        <!-- 結束 -->
+        <rect class="term" x="140" y="890" width="320" height="52" rx="26"/>
+        <text class="t" x="300" y="914" text-anchor="middle">結束：可以再輸入</text>
+        <text class="s" x="300" y="932" text-anchor="middle">隱藏「正在輸入」· SetBusy(false) · 游標回輸入框</text>
+      </svg>
+      </div>
+      <figcaption>任何一步發生例外，都會在對話窗加一個紅色錯誤泡泡，然後一樣回到「可以再輸入」。DirectLine token 快到期時，GaiAgentClient 會自動重取，對話不會斷。</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= 按鈕與對話窗操作 ================= -->
+<section id="ui">
+  <div class="wrap">
+    <h2>浮動按鈕與對話窗操作</h2>
+    <p class="lead">同一顆按鈕同時負責「點擊開關」與「拖曳移動」，用移動距離區分。</p>
+    <figure>
+      <div class="scroll">
+      <svg class="d ui" viewBox="0 0 1000 330" role="img" aria-label="按下浮動按鈕後，移動超過 4 像素就是拖曳並讓對話窗跟隨；否則放開時觸發 Toggle，依目前狀態開啟或關閉對話窗">
+        <defs>
+          <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+        </defs>
+        <rect class="term" x="20" y="130" width="160" height="56" rx="28"/>
+        <text class="t" x="100" y="154" text-anchor="middle">按下浮動按鈕</text>
+        <text class="s" x="100" y="173" text-anchor="middle">PreviewMouseDown</text>
+        <line class="ln" x1="180" y1="158" x2="208" y2="158" marker-end="url(#a3)"/>
+
+        <polygon class="dia" points="300,112 392,158 300,204 208,158"/>
+        <text x="300" y="155" text-anchor="middle">移動超過</text>
+        <text x="300" y="173" text-anchor="middle">4 像素？</text>
+
+        <polyline class="ln" points="300,112 300,62 418,62" marker-end="url(#a3)"/>
+        <text class="yes" x="308" y="90">是</text>
+        <rect class="box" x="420" y="26" width="320" height="72" rx="8"/>
+        <text class="t" x="580" y="50" text-anchor="middle">拖曳</text>
+        <text x="580" y="70" text-anchor="middle">MoveButton：限制在視窗內</text>
+        <text class="s" x="580" y="88" text-anchor="middle">PlacePanel：對話窗放按鈕左邊，不夠放右邊</text>
+        <line class="ln" x1="740" y1="62" x2="798" y2="62" marker-end="url(#a3)"/>
+        <rect class="box" x="800" y="38" width="180" height="48" rx="8"/>
+        <text x="890" y="60" text-anchor="middle">放開：不觸發開關</text>
+        <text class="s" x="890" y="77" text-anchor="middle">_suppressClick</text>
+
+        <polyline class="ln" points="300,204 300,254 418,254" marker-end="url(#a3)"/>
+        <text class="no" x="308" y="232">否</text>
+        <rect class="box" x="420" y="226" width="200" height="56" rx="8"/>
+        <text class="t" x="520" y="250" text-anchor="middle">放開 → Click</text>
+        <text class="s" x="520" y="269" text-anchor="middle">Toggle()</text>
+        <line class="ln" x1="620" y1="254" x2="648" y2="254" marker-end="url(#a3)"/>
+
+        <polygon class="dia" points="720,216 792,254 720,292 648,254"/>
+        <text x="720" y="259" text-anchor="middle">已開啟？</text>
+        <polyline class="ln" points="720,216 720,176 798,176" marker-end="url(#a3)"/>
+        <text class="yes" x="728" y="200">是</text>
+        <rect class="box" x="800" y="154" width="180" height="44" rx="8"/>
+        <text x="890" y="181" text-anchor="middle">Close()：隱藏</text>
+        <line class="ln" x1="792" y1="254" x2="798" y2="254" marker-end="url(#a3)"/>
+        <text class="no" x="770" y="282">否</text>
+        <rect class="box" x="800" y="222" width="180" height="88" rx="8"/>
+        <text class="t" x="890" y="246" text-anchor="middle">Open()</text>
+        <text class="s" x="890" y="266" text-anchor="middle">PlacePanel 定位</text>
+        <text class="s" x="890" y="284" text-anchor="middle">淡入 + 上滑動畫</text>
+        <text class="s" x="890" y="302" text-anchor="middle">焦點移到輸入框</text>
+      </svg>
+      </div>
+      <figcaption>工具列上的人像按鈕直接呼叫 Toggle()，效果和點浮動按鈕一樣。</figcaption>
+    </figure>
+
+    <div class="more">
+      <div><b>調整對話窗大小</b><p>拖曳左邊、上邊或左上角 → <code>ResizePanel</code>。右下角固定，往左上拉是放大；最小 280×360，不超出視窗。</p></div>
+      <div><b>主視窗縮放</b><p><code>SizeChanged</code> → <code>MoveButton</code> → <code>PlacePanel</code>，按鈕與對話窗自動回到畫面內，必要時縮小對話窗。</p></div>
+      <div><b>分頁切換</b><p><code>Tab_Checked</code>：操作面顯示訊息區與輸入區；資料面顯示「建置中」。切換不會中斷進行中的對話。</p></div>
+      <div><b>開新對話</b><p>清空訊息、放回歡迎訊息；下一個問題送出時才建立新對話，不浪費對話紀錄。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 檔案對照 ================= -->
+<section id="files">
+  <div class="wrap">
+    <h2>檔案對照</h2>
+    <p class="lead">位置：<code>D:\temp\c.ai\console\c.ai_wpf\c.ai_wpf\</code>。要搬進 ARCMIS 的是前五個。</p>
+    <table class="stack">
+      <thead><tr><th>檔案</th><th>角色</th><th>重點</th></tr></thead>
+      <tbody id="filerows"></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================= 嵌入 ARCMIS ================= -->
+<section id="embed">
+  <div class="wrap">
+    <h2>嵌入 ARCMIS</h2>
+    <p class="lead">把 AiAssistant 放在視窗根 Grid 的最後一個子元素，跨越所有列與欄，讓它疊在最上層。</p>
+    <div class="copy"><button type="button" id="copybtn">複製</button></div>
+    <pre id="code"><code>&lt;Grid&gt;
+    &lt;!-- 原本的 ERP 畫面 --&gt;
+    ...
+    &lt;!-- 最後加這一行：浮動按鈕 + 對話窗 --&gt;
+    &lt;local:AiAssistant x:Name="Assistant" ProgramCode="MR006"
+                      Grid.RowSpan="99" Grid.ColumnSpan="99"/&gt;
+&lt;/Grid&gt;</code></pre>
+    <div class="notes">
+      <div><b>ProgramCode</b><p>傳入目前的程式代號，快捷按鈕會組成「MR006 如何…」的問題，回答更準。</p></div>
+      <div class="warn"><b>不要用 .Result / .Wait()</b><p>GaiAgentClient 依賴 UI 執行緒的 await 回呼；同步等待會讓整個 ARCMIS 卡死。</p></div>
+      <div class="warn"><b>clientSecret 公開外露</b><p>目前借用網頁版的 OIDC client。正式導入前請廠商為 ERP 註冊專用 client，並處理 api/config 外露問題。</p></div>
+      <div><b>資料面</b><p>目前只是「建置中」頁面，內容放在 <code>AiAssistant.xaml</code> 的 <code>DataPage</code> 區塊，確定需求後再接。</p></div>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap">依 2026-12-30 的程式碼整理。C.ai 端點由前端程式反推，廠商未提供正式 API 文件。</div></footer>
+
+<script>
+{
+  const files = [
+    ["AiAssistant.xaml", "浮動按鈕 + 對話窗的畫面", "樣式、訊息範本、分頁、調整大小拖曳區"],
+    ["AiAssistant.xaml.cs", "對話窗邏輯", "登入、送出／接收、拖曳、PlacePanel、ResizePanel、Tab_Checked"],
+    ["ChatModels.cs", "資料結構", "ChatMessage（訊息）、ChatChoice（選項）"],
+    ["MarkdownText.cs", "回覆顯示", "把標題、粗體、清單、連結轉成 WPF 文字"],
+    ["Converters.cs", "版面工具", "讓泡泡與按鈕寬度跟著對話窗縮放"],
+    ["GaiAgentClient.cs（連結）", "C.ai 串接核心", "實體檔在 console 專案，兩邊共用；Windows SSO、DirectLine"],
+    ["MainWindow.xaml / .cs", "展示用 ERP 畫面", "仿 MR006，最大化；搬進 ARCMIS 時不需要"],
+  ];
+  const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  document.getElementById("filerows").innerHTML = files.map(([f, r, n]) =>
+    `<tr><td class="key"><code>${esc(f)}</code></td><td>${esc(r)}</td><td>${esc(n)}</td></tr>`).join("");
+
+  const btn = document.getElementById("copybtn");
+  btn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById("code").innerText);
+      btn.textContent = "已複製";
+    } catch (e) {
+      btn.textContent = "無法複製，請手動選取";
+    }
+    setTimeout(() => { btn.textContent = "複製"; }, 2000);
+  });
+}
+</script>
+</body>
+</html>
