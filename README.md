@@ -12,12 +12,21 @@
 
 ---
 
+## 原始需求
+
+目前 C.ai 只能另外開網頁使用（`https://arc-gssai.arcadyan.com.tw/GaiAgent/bots/erpkm0903/chats`）。
+目標是在 ARCMIS 5 程式畫面（例：MR006 BOM 查詢）右下角放一個**浮動機器人按鈕**，點開後出現「**ERP智慧助理 2.0**」對話窗，直接在 ERP 裡詢問操作方式：
+
+![原始需求示意圖](img/ai.jpg)
+
+---
+
 ## 目錄結構
 
 ```
 console/
 ├─ README.md
-├─ img/                         說明圖片（console_* / wpf_*）
+├─ img/                         說明圖片（ai.jpg 原始需求、console_* / wpf_*）
 ├─ docs/
 │  ├─ architecture.html         Console 架構圖（可用瀏覽器開啟）
 │  └─ wpf-architecture.html     WPF 架構與流程圖
